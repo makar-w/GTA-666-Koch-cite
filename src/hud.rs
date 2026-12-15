@@ -8,8 +8,9 @@ use crate::npc::Walker;
 use crate::player::Sneak;
 use crate::vehicles::{CarType, CurrentCar, Kind};
 
-/// emoji-icon-font.ttf (MIT): кириллица и спецсимволы, как в STAR_FONT из police.rs.
-const HUD_FONT: &[u8] = include_bytes!("../fonts/emoji-icon-font.ttf");
+/// FiraSans-Bold.ttf (OFL, см. game/fonts/FiraSans-License.txt): латиница, цифры и кириллица.
+/// emoji-icon-font.ttf их не содержит, поэтому текст HUD с ним был невидим.
+const HUD_FONT: &[u8] = include_bytes!("../fonts/FiraSans-Bold.ttf");
 
 /// say(t) в state.js:13: текст в #toast, opacity 1, скрытие через 2.2 с.
 #[derive(Resource, Default)]
@@ -173,23 +174,25 @@ fn hud_step(
     cars: Query<(&CarType, &Vehicle)>,
     mut toast_q: ResMut<ToastQueue>,
     mut toast: ResMut<Toast>,
-    mut cash_q: Query<&mut Text, With<CashHud>>,
-    mut clk_q: Query<&mut Text, With<ClkHud>>,
-    mut spd_q: Query<&mut Text, With<SpdHud>>,
-    mut toast_q2: Query<&mut Text, With<ToastHud>>,
+    mut texts: ParamSet<(
+        Query<&mut Text, With<CashHud>>,
+        Query<&mut Text, With<ClkHud>>,
+        Query<&mut Text, With<SpdHud>>,
+        Query<&mut Text, With<ToastHud>>,
+    )>,
 ) {
     // Часы из speed-fov.js:81-89: tod * 24 -> hh:mm.
     let h = game_time.time_of_day * 24.0;
     let hh = h as i32;
     let mm = ((h % 1.0) * 60.0) as i32;
-    if let Ok(mut t) = clk_q.single_mut() {
+    if let Ok(mut t) = texts.p1().single_mut() {
         **t = format!("{:02}:{:02}", hh.clamp(0, 59), mm.clamp(0, 59));
     }
-    if let Ok(mut t) = cash_q.single_mut() {
+    if let Ok(mut t) = texts.p0().single_mut() {
         **t = format!("${}", cash.0);
     }
     // Спидометр: T.n · км/ч в машине, высота для вертолёта (islands.js:126).
-    if let Ok(mut t) = spd_q.single_mut() {
+    if let Ok(mut t) = texts.p2().single_mut() {
         if *mode == PlayMode::Drive {
             if let Some(e) = cur.0 {
                 if let Ok((ty, v)) = cars.get(e) {
@@ -210,7 +213,7 @@ fn hud_step(
         toast.text = next;
         toast.t = 2.2;
     }
-    if let Ok(mut t) = toast_q2.single_mut() {
+    if let Ok(mut t) = texts.p3().single_mut() {
         **t = if toast.t > 0.0 { toast.text.clone() } else { String::new() };
     }
     let _ = (&health, &light);

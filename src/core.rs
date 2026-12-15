@@ -71,9 +71,9 @@ pub struct Coin;
 /// GPAUSE в главном цикле становится состоянием Paused.
 #[derive(States, Default, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GameState {
-    /// Заставка GTA 666 KOCH (intro.rs) перед началом игры.
-    #[default]
+    /// Заставка GTA 666 KOCH (intro.rs). Теперь она в отдельном intro wasm, поэтому игра стартует сразу в Playing.
     Intro,
+    #[default]
     Playing,
     Paused,
 }

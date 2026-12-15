@@ -117,6 +117,7 @@ fn spawn_gangs(
         q: images.add(crate::textures::alert_mark(false)),
         ex: images.add(crate::textures::alert_mark(true)),
     };
+    commands.insert_resource(tex.clone());
     let mut rng = Rng(0x5dee_ce66);
     for (gi, g) in GZ.iter().enumerate() {
         for _ in 0..7 {
