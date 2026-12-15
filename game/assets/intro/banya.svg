@@ -1,0 +1,19 @@
+<svg viewBox="0 0 560 330" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">
+<style>
+.st{animation:mst 4s ease-in infinite;transform-box:fill-box;transform-origin:center}
+.st2{animation-delay:1.3s}.st3{animation-delay:2.6s}
+@keyframes mst{0%{transform:translateY(24px) scale(.6);opacity:0}30%{opacity:.55}100%{transform:translateY(-70px) scale(1.5);opacity:0}}
+</style>
+<defs><linearGradient id="bw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0a0a"/><stop offset="1" stop-color="#0d0202"/></linearGradient><radialGradient id="bg2"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#e0141e"/></radialGradient></defs>
+<rect x="0" y="300" width="560" height="30" fill="#000"/>
+<rect x="395" y="60" width="26" height="90" fill="#140303"/><rect x="390" y="52" width="36" height="12" fill="#1f0505"/>
+<circle class="st" cx="408" cy="40" r="20" fill="#ff6a6a" opacity=".4"/><circle class="st st2" cx="408" cy="40" r="20" fill="#ff8a8a" opacity=".4"/><circle class="st st3" cx="408" cy="40" r="20" fill="#ffb0b0" opacity=".4"/>
+<rect x="110" y="150" width="340" height="150" fill="url(#bw)"/>
+<g stroke="#000" stroke-width="3" opacity=".7"><line x1="110" y1="170" x2="450" y2="170"/><line x1="110" y1="190" x2="450" y2="190"/><line x1="110" y1="210" x2="450" y2="210"/><line x1="110" y1="230" x2="450" y2="230"/><line x1="110" y1="250" x2="450" y2="250"/><line x1="110" y1="270" x2="450" y2="270"/><line x1="110" y1="290" x2="450" y2="290"/></g>
+<polygon points="90,152 280,70 470,152" fill="#1a0404"/><polygon points="90,152 280,70 470,152" fill="none" stroke="#e0141e" stroke-width="3"/>
+<rect x="205" y="98" width="150" height="34" fill="#000" stroke="#ffd84a" stroke-width="2"/><text x="280" y="124" text-anchor="middle" font-family="Impact,sans-serif" font-size="26" letter-spacing="8" fill="#ffd84a">БАНЯ</text>
+<rect x="250" y="196" width="60" height="104" fill="#000"/><rect x="256" y="202" width="48" height="98" fill="#3a0a0a"/>
+<rect x="150" y="190" width="56" height="48" fill="url(#bg2)"/><rect x="354" y="190" width="56" height="48" fill="url(#bg2)"/>
+<g stroke="#000" stroke-width="3"><line x1="178" y1="190" x2="178" y2="238"/><line x1="150" y1="214" x2="206" y2="214"/><line x1="382" y1="190" x2="382" y2="238"/><line x1="354" y1="214" x2="410" y2="214"/></g>
+<rect x="60" y="276" width="40" height="24" fill="#2a0a0a"/><rect x="460" y="270" width="36" height="30" fill="#2a0a0a"/>
+</svg>
