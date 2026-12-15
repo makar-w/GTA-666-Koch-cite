@@ -124,7 +124,7 @@ impl Canvas {
             TextureDimension::D2,
             data,
             TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
+            RenderAssetUsages::RENDER_WORLD,
         );
         let mut sampler = ImageSamplerDescriptor::linear();
         sampler.set_address_mode(ImageAddressMode::Repeat);
@@ -337,7 +337,7 @@ pub fn alert_mark(exclaim: bool) -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
+        RenderAssetUsages::RENDER_WORLD,
     );
     image.sampler = ImageSampler::linear();
     image

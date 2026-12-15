@@ -277,6 +277,36 @@ fn car_entry(key: &str) -> Option<&'static (&'static str, &'static str, u32, f32
 /// Spawns one car entity with a cuboid body child (mkCar body box at y0 = .35 + h*.5).
 /// Detailed bike/boat/heli models (mkBike, mkBoat, mkHeliV) are a visual TODO.
 #[allow(clippy::too_many_arguments)]
+#[derive(Default)]
+struct CarAssetCache {
+    bodies: std::collections::HashMap<&'static str, Handle<Mesh>>,
+    mats: std::collections::HashMap<u32, Handle<StandardMaterial>>,
+    driver_mesh: Option<Handle<Mesh>>,
+    driver_mats: [Option<Handle<StandardMaterial>>; 12],
+}
+
+impl CarAssetCache {
+    fn body(&mut self, meshes: &mut Assets<Mesh>, key: &'static str, w: f32, hgt: f32, l: f32) -> Handle<Mesh> {
+        self.bodies.entry(key).or_insert_with(|| meshes.add(Cuboid::new(w, hgt, l))).clone()
+    }
+    fn mat(&mut self, materials: &mut Assets<StandardMaterial>, color: u32) -> Handle<StandardMaterial> {
+        self.mats.entry(color).or_insert_with(|| materials.add(hex(color))).clone()
+    }
+    fn driver_mesh(&mut self, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
+        self.driver_mesh.get_or_insert_with(|| meshes.add(Capsule3d::new(0.24, 0.8))).clone()
+    }
+    fn driver_mat(&mut self, materials: &mut Assets<StandardMaterial>, idx: usize) -> Handle<StandardMaterial> {
+        let i = idx % 12;
+        self.driver_mats[i]
+            .get_or_insert_with(|| materials.add(Color::hsl(i as f32 * 30.0, 0.6, 0.48)))
+            .clone()
+    }
+}
+
+thread_local! {
+    static CAR_CACHE: std::cell::RefCell<CarAssetCache> = std::cell::RefCell::new(CarAssetCache::default());
+}
+
 fn spawn_car(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -286,9 +316,11 @@ fn spawn_car(
     z: f32,
     h: f32,
 ) -> Entity {
-    let (_, name, color, max_v, acc, w, l, hgt, cab, kind) = *entry;
-    let mesh = meshes.add(Cuboid::new(w, hgt, l));
-    let material = materials.add(hex(color));
+    let (key, name, color, max_v, acc, w, l, hgt, cab, kind) = *entry;
+    let (mesh, material) = CAR_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        (c.body(meshes, key, w, hgt, l), c.mat(materials, color))
+    });
     commands
         .spawn((
             Vehicle { v: 0.0, heading: h },
@@ -389,12 +421,18 @@ fn spawn_cars(
         let lane_f = (if hz { qz } else { qx }) + if hz { d * 4.0 } else { -d * 4.0 };
         let sp = rng.range(6.0, 11.0) * if max_v > 30.0 { 1.4 } else { 1.0 };
         let (x, z) = if hz { (lane_p, lane_f) } else { (lane_f, lane_p) };
-        let body = meshes.add(Cuboid::new(w, hgt, l));
-        let body_mat = materials.add(hex(color));
         let (dx, dy, dz) = driver_offset(cab, kind, hgt, l);
-        let drv = meshes.add(Capsule3d::new(0.24, 0.8));
-        // Shirt colour as in mkNpcModel: setHSL(random, .4-.8, .35-.6).
-        let dmat = materials.add(Color::hsl(rng.next() * 360.0, rng.range(0.4, 0.8), rng.range(0.35, 0.6)));
+        let d_idx = (rng.next() * 12.0) as usize;
+        let _ = (rng.next(), rng.next());
+        let (body, body_mat, drv, dmat) = CAR_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            (
+                c.body(&mut meshes, key, w, hgt, l),
+                c.mat(&mut materials, color),
+                c.driver_mesh(&mut meshes),
+                c.driver_mat(&mut materials, d_idx),
+            )
+        });
         let parent = commands
             .spawn((
                 Vehicle { v: 0.0, heading: h },

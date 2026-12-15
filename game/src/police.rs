@@ -1,3 +1,15 @@
+#[derive(Default)]
+struct PoliceCache {
+    heli_mesh: Option<Handle<Mesh>>,
+    heli_mat: Option<Handle<StandardMaterial>>,
+    car_meshes: std::collections::HashMap<&'static str, Handle<Mesh>>,
+    car_mats: std::collections::HashMap<u32, Handle<StandardMaterial>>,
+}
+
+thread_local! {
+    static POLICE_CACHE: std::cell::RefCell<PoliceCache> = std::cell::RefCell::new(PoliceCache::default());
+}
+
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::prelude::*;
@@ -413,8 +425,12 @@ fn spawn_unit(
         let a = rng.range(0.0, TAU);
         let (x, z) = (px + a.cos() * 120.0, pz + a.sin() * 120.0);
         let ang = rng.range(0.0, TAU);
-        let mesh = meshes.add(Cuboid::new(2.4, 1.8, 6.0));
-        let material = materials.add(Color::srgb_u8(0x22, 0x22, 0x2a));
+        let (mesh, material) = POLICE_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            let mesh = c.heli_mesh.get_or_insert_with(|| meshes.add(Cuboid::new(2.4, 1.8, 6.0))).clone();
+            let mat = c.heli_mat.get_or_insert_with(|| materials.add(Color::srgb_u8(0x22, 0x22, 0x2a))).clone();
+            (mesh, mat)
+        });
         commands
             .spawn((Heli { ang, cd: 2.0 }, Transform::from_xyz(x, 24.0, z), Visibility::default()))
             .with_children(|c| {
@@ -439,8 +455,14 @@ fn spawn_unit(
     };
     let (hp, oc) = unit.hp_oc();
     let cd = rng.range(0.5, 1.5);
-    let mesh = meshes.add(Cuboid::new(w, hgt, l));
-    let material = materials.add(Color::srgb_u8((color >> 16) as u8, (color >> 8) as u8, color as u8));
+    let (mesh, material) = POLICE_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        let mesh = c.car_meshes.entry(unit.key()).or_insert_with(|| meshes.add(Cuboid::new(w, hgt, l))).clone();
+        let mat = c.car_mats.entry(color).or_insert_with(|| {
+            materials.add(Color::srgb_u8((color >> 16) as u8, (color >> 8) as u8, color as u8))
+        }).clone();
+        (mesh, mat)
+    });
     commands
         .spawn((
             Cop {

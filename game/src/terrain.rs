@@ -57,7 +57,7 @@ fn field(
             idx.extend_from_slice(&[a, b, c, c, b, d]);
         }
     }
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     if col.is_some() {
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);

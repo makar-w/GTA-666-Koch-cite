@@ -1,2 +1,14 @@
 dist/
 target/
+
+# local tooling and editors
+.claude/
+.vscode/
+.idea/
+*.bak
+*.output
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

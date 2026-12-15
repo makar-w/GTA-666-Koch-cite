@@ -232,7 +232,9 @@ fn spawn_npcs(
         n.sp = rng.range(1.3, 2.4);
         let (x, z) = place_on_ring(&world, &mut rng, &mut n);
         // Shirt colour: setHSL(random, 0.4-0.8, 0.35-0.6) in mkNpcModel.
-        let color = crate::human::color_to_u32(Color::hsl(rng.next() * 360.0, rng.range(0.4, 0.8), rng.range(0.35, 0.6)));
+        let hue = ((rng.next() * 12.0) as u32 % 12) as f32 * 30.0;
+        let _ = (rng.next(), rng.next());
+        let color = crate::human::color_to_u32(Color::hsl(hue, 0.6, 0.48));
         let look = crate::human::HumanLook {
             shirt: color,
             pants: 0x1b1b22,

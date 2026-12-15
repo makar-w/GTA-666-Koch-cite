@@ -23,7 +23,7 @@ use crate::world::Rng;
 // TODO: ограничение 140 px, затухание clamp(1 - (d - 150) / 170) и smoothstep(1, 9, d),
 // световые пятна фонарей на земле (pm), PointLight у ближайших фонарей, цвет неба и солнца от k.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GlowKind {
     /// aT = 0: яркость uOn (LON).
     Lamp,
@@ -302,7 +302,7 @@ fn blob_image(premultiplied: bool) -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8Unorm,
-        RenderAssetUsages::default(),
+        RenderAssetUsages::RENDER_WORLD,
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
     image
@@ -576,7 +576,7 @@ fn spawn_rain(
         let sin_br = (1.0 - cos_b * cos_b).sqrt() * 480.0;
         star_pts.push([sin_br * a.cos(), cos_b * 480.0, sin_br * a.sin()]);
     }
-    let mut star_mesh = Mesh::new(bevy::mesh::PrimitiveTopology::PointList, RenderAssetUsages::default());
+    let mut star_mesh = Mesh::new(bevy::mesh::PrimitiveTopology::PointList, RenderAssetUsages::RENDER_WORLD);
     star_mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, star_pts);
     // Молния: 10 сегментов (30 вершин), геометрия перезаполняется при ударе.
     let bolt_mesh = Mesh::new(bevy::mesh::PrimitiveTopology::LineStrip, RenderAssetUsages::default());
@@ -1004,7 +1004,7 @@ fn glow_image() -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8Unorm,
-        RenderAssetUsages::default(),
+        RenderAssetUsages::RENDER_WORLD,
     );
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
     image
@@ -1024,7 +1024,7 @@ fn visibility(kind: GlowKind, light: &DayLight) -> f32 {
 
 fn spawn_glow(
     mut commands: Commands,
-    points: Res<GlowPoints>,
+    mut points: ResMut<GlowPoints>,
     light: Res<DayLight>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1032,15 +1032,30 @@ fn spawn_glow(
 ) {
     let tex = images.add(glow_image());
     let quad = meshes.add(Rectangle::new(1.0, 1.0));
-    for p in &points.0 {
-        let mat = materials.add(StandardMaterial {
-            base_color: glow_color(p.color, visibility(p.kind, &light)),
-            base_color_texture: Some(tex.clone()),
-            alpha_mode: AlphaMode::Add,
-            unlit: true,
-            fog_enabled: false,
-            ..default()
-        });
+    let mut mat_cache: std::collections::HashMap<(GlowKind, [u8; 3]), Handle<StandardMaterial>> =
+        std::collections::HashMap::new();
+    for p in points.0.drain(..) {
+        let key = (
+            p.kind,
+            [
+                (p.color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (p.color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+            ],
+        );
+        let mat = mat_cache
+            .entry(key)
+            .or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: glow_color(p.color, visibility(p.kind, &light)),
+                    base_color_texture: Some(tex.clone()),
+                    alpha_mode: AlphaMode::Add,
+                    unlit: true,
+                    fog_enabled: false,
+                    ..default()
+                })
+            })
+            .clone();
         commands.spawn((
             Glow { color: p.color, size: p.size, kind: p.kind },
             Mesh3d(quad.clone()),
@@ -1048,6 +1063,7 @@ fn spawn_glow(
             Transform::from_translation(p.pos).with_scale(Vec3::splat(p.size)),
         ));
     }
+    points.0.shrink_to_fit();
 }
 
 /// uOn и uNight из gfxLamps: яркость меняется только вместе с временем суток.

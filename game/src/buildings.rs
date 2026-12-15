@@ -45,9 +45,11 @@ struct Kit {
     cube: Handle<Mesh>,
     plane: Handle<Mesh>,
     solid: Vec<(u32, Handle<StandardMaterial>)>,
+    basic_cache: Vec<(u32, Handle<StandardMaterial>)>,
+    neon_cache: [Option<Handle<StandardMaterial>>; 12],
     facades: Vec<Handle<Image>>,
-    building: HashMap<(usize, u32, u32, Option<u32>), Handle<StandardMaterial>>,
-    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)>,
+    building: HashMap<(usize, Option<u32>), Handle<StandardMaterial>>,
+    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform, Vec2)>,
     glow: Vec<GlowPoint>,
 }
 
@@ -62,6 +64,8 @@ impl Kit {
             cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
             plane: meshes.add(Plane3d::default().mesh().size(1.0, 1.0)),
             solid: Vec::new(),
+            basic_cache: Vec::new(),
+            neon_cache: std::array::from_fn(|_| None),
             facades,
             building: HashMap::new(),
             parts: Vec::new(),
@@ -79,21 +83,24 @@ impl Kit {
     }
 
     fn basic(&mut self, m: &mut Assets<StandardMaterial>, c: u32) -> Handle<StandardMaterial> {
-        m.add(StandardMaterial { base_color: hex(c), unlit: true, ..default() })
+        if let Some((_, h)) = self.basic_cache.iter().find(|(k, _)| *k == c) {
+            return h.clone();
+        }
+        let h = m.add(StandardMaterial { base_color: hex(c), unlit: true, ..default() });
+        self.basic_cache.push((c, h.clone()));
+        h
     }
 
     fn bmat(
         &mut self,
         m: &mut Assets<StandardMaterial>,
         hue: usize,
-        rx: u32,
-        ry: u32,
         col: Option<u32>,
     ) -> Handle<StandardMaterial> {
         let hue = hue % 6;
         let facades = &self.facades;
         self.building
-            .entry((hue, rx, ry, col))
+            .entry((hue, col))
             .or_insert_with(|| {
                 let tex = facades[hue].clone();
                 m.add(StandardMaterial {
@@ -101,7 +108,6 @@ impl Kit {
                     base_color_texture: Some(tex.clone()),
                     emissive: LinearRgba::rgb(0.5, 0.5, 0.5),
                     emissive_texture: Some(tex),
-                    uv_transform: textures::uv_repeat(rx as f32, ry as f32),
                     perceptual_roughness: 1.0,
                     ..default()
                 })
@@ -110,19 +116,32 @@ impl Kit {
     }
 
     fn neon(&mut self, m: &mut Assets<StandardMaterial>, rng: &mut Rng, at: Vec3) -> Handle<StandardMaterial> {
-        let c = Color::hsl(rng.next() * 360.0, 1.0, 0.6);
+        let idx = ((rng.next() * 12.0) as usize) % 12;
+        let c = Color::hsl(idx as f32 * 30.0, 1.0, 0.6);
         let s = c.to_srgba();
         self.glow.push(GlowPoint::neon(at, [s.red, s.green, s.blue]));
-        m.add(StandardMaterial { base_color: c, unlit: true, ..default() })
+        self.neon_cache[idx]
+            .get_or_insert_with(|| m.add(StandardMaterial { base_color: c, unlit: true, ..default() }))
+            .clone()
     }
 
     fn put(&mut self, mesh: Handle<Mesh>, mat: Handle<StandardMaterial>, t: Transform) {
-        self.parts.push((mesh, mat, t));
+        self.parts.push((mesh, mat, t, Vec2::ONE));
     }
 
     fn bx(&mut self, mat: Handle<StandardMaterial>, w: f32, h: f32, d: f32, x: f32, y: f32, z: f32) {
         let cube = self.cube.clone();
         self.put(cube, mat, Transform::from_xyz(x, y, z).with_scale(Vec3::new(w, h, d)));
+    }
+
+    fn bx_uv(&mut self, mat: Handle<StandardMaterial>, w: f32, h: f32, d: f32, x: f32, y: f32, z: f32, rx: u32, ry: u32) {
+        let cube = self.cube.clone();
+        self.parts.push((
+            cube,
+            mat,
+            Transform::from_xyz(x, y, z).with_scale(Vec3::new(w, h, d)),
+            Vec2::new(rx.max(1) as f32, ry.max(1) as f32),
+        ));
     }
 
     fn flat(&mut self, mat: Handle<StandardMaterial>, w: f32, d: f32, x: f32, y: f32, z: f32) {
@@ -231,10 +250,10 @@ fn spawn_buildings(
                     let w = wrng.range(22.0, 30.0);
                     let h2 = rng.range(10.0, 24.0);
                     let w2 = w * 0.6;
-                    let m = kit.bmat(mats, hue, (w / 8.0).round() as u32, (h / 8.5).round() as u32, None);
-                    kit.bx(m, w, h, w, cx, h / 2.0, cz);
-                    let m = kit.bmat(mats, hue, 2, 2, None);
-                    kit.bx(m, w2, h2, w2, cx, h + h2 / 2.0, cz);
+                    let m = kit.bmat(mats, hue, None);
+                    kit.bx_uv(m, w, h, w, cx, h / 2.0, cz, (w / 8.0).round() as u32, (h / 8.5).round() as u32);
+                    let m = kit.bmat(mats, hue, None);
+                    kit.bx_uv(m, w2, h2, w2, cx, h + h2 / 2.0, cz, 2, 2);
                     let n = kit.neon(mats, &mut rng, Vec3::new(cx, h + h2 + 0.5, cz));
                     kit.bx(n, w2 + 0.6, 1.0, w2 + 0.6, cx, h + h2 + 0.5, cz);
                     let grey = kit.solid(mats, 0x999999);
@@ -263,7 +282,7 @@ fn spawn_buildings(
                         let h = rng.range(4.5, 6.5);
                         let hue = pick(&mut rng, 6);
                         let col = PASTEL[pick(&mut rng, 6)];
-                        let m = kit.bmat(mats, hue, 1, 1, Some(col));
+                        let m = kit.bmat(mats, hue, Some(col));
                         kit.bx(m, 13.0 * 0.72, h, 13.0 * 0.72, cx + ox, h / 2.0, cz + oz);
                         let rm = kit.solid(mats, ROOF[pick(&mut rng, 4)]);
                         kit.put(
@@ -325,10 +344,10 @@ fn spawn_buildings(
                 _ => {
                     let h = rng.range(14.0, 28.0);
                     let h2 = rng.range(10.0, 20.0);
-                    let m = kit.bmat(mats, i % 6, 2, (h / 8.0).round() as u32, None);
-                    kit.bx(m, 15.0, h, 28.0, cx - 9.0, h / 2.0, cz);
-                    let m = kit.bmat(mats, (i + 2) % 6, 2, (h2 / 8.0).round() as u32, None);
-                    kit.bx(m, 15.0, h2, 28.0, cx + 9.0, h2 / 2.0, cz);
+                    let m = kit.bmat(mats, i % 6, None);
+                    kit.bx_uv(m, 15.0, h, 28.0, cx - 9.0, h / 2.0, cz, 2, (h / 8.0).round() as u32);
+                    let m = kit.bmat(mats, (i + 2) % 6, None);
+                    kit.bx_uv(m, 15.0, h2, 28.0, cx + 9.0, h2 / 2.0, cz, 2, (h2 / 8.0).round() as u32);
                     let n = kit.neon(mats, &mut rng, Vec3::new(cx - 9.0, h + 0.4, cz));
                     kit.bx(n, 16.0, 0.8, 29.0, cx - 9.0, h + 0.4, cz);
                 }
@@ -421,8 +440,8 @@ fn spawn_buildings(
 
     // Детали сливаются в общие меши по чанкам и материалам (batch.rs); то, что слить нельзя, спавнится отдельно.
     let mut batch = StaticBatch::new();
-    for (mesh, mat, t) in kit.parts {
-        let merged = meshes.get(&mesh).is_some_and(|m| batch.add(m, &mat, t));
+    for (mesh, mat, t, uv) in kit.parts {
+        let merged = meshes.get(&mesh).is_some_and(|m| batch.add_uv(m, &mat, t, uv));
         if !merged {
             commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), t));
         }

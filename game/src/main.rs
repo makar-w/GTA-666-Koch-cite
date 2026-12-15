@@ -9,7 +9,6 @@ mod hud;
 mod human;
 mod minimap;
 mod human_mesh;
-mod intro;
 mod loot;
 mod nav;
 mod night;
@@ -49,7 +48,6 @@ fn main() {
         .add_plugins(fx::FxPlugin)
         .add_plugins(gangs::GangsPlugin)
         .add_plugins(core::CorePlugin)
-        .add_plugins(intro::IntroPlugin)
         .add_plugins(world::WorldPlugin)
         .add_plugins(terrain::TerrainPlugin)
         .add_plugins(roads::RoadsPlugin)
@@ -66,6 +64,7 @@ fn main() {
         .add_plugins(loot::LootPlugin)
         .add_plugins(nav::NavPlugin)
         .add_systems(Startup, setup)
+        .add_systems(Update, cull_visibility.in_set(core::LoopSet::Environment))
         .add_systems(PostUpdate, disable_shadows)
         .run();
 }
@@ -117,4 +116,30 @@ fn setup(
         MeshMaterial3d(materials.add(Color::srgb(0.9, 0.4, 0.2))),
         Transform::from_xyz(0.0, 0.5, 0.0),
     ));
+}
+
+/// Отсечение невидимых NPC и наземного транспорта: дистанция, конус камеры и перекрытие зданиями.
+fn cull_visibility(
+    world: Res<world::WorldMap>,
+    cameras: Query<&Transform, (With<Camera3d>, Without<core::Npc>, Without<core::Vehicle>)>,
+    mut npcs: Query<(&Transform, &mut Visibility), (With<core::Npc>, Without<core::Vehicle>)>,
+    mut vehicles: Query<(&Transform, &mut Visibility), (With<core::Vehicle>, Without<core::Npc>)>,
+) {
+    let Ok(cam) = cameras.single() else {
+        return;
+    };
+    const NPC_VIS_DIST_SQ: f32 = 16900.0;
+    const VEH_VIS_DIST_SQ: f32 = 40000.0;
+    for (t, mut vis) in &mut npcs {
+        let visible = world.is_visible_from_camera(cam, t.translation, NPC_VIS_DIST_SQ);
+        *vis = if visible { Visibility::Inherited } else { Visibility::Hidden };
+    }
+    for (t, mut vis) in &mut vehicles {
+        if t.translation.y > 6.0 {
+            *vis = Visibility::Inherited;
+            continue;
+        }
+        let visible = world.is_visible_from_camera(cam, t.translation, VEH_VIS_DIST_SQ);
+        *vis = if visible { Visibility::Inherited } else { Visibility::Hidden };
+    }
 }

@@ -27,6 +27,16 @@ impl StaticBatch {
     }
 
     pub fn add(&mut self, mesh: &Mesh, mat: &Handle<StandardMaterial>, t: Transform) -> bool {
+        self.add_uv(mesh, mat, t, Vec2::ONE)
+    }
+
+    pub fn add_uv(
+        &mut self,
+        mesh: &Mesh,
+        mat: &Handle<StandardMaterial>,
+        t: Transform,
+        uv_scale: Vec2,
+    ) -> bool {
         if mesh.primitive_topology() != PrimitiveTopology::TriangleList {
             return false;
         }
@@ -54,7 +64,13 @@ impl StaticBatch {
             _ => b.nrm.extend(std::iter::repeat_n([0.0, 1.0, 0.0], n)),
         }
         match mesh.attribute(Mesh::ATTRIBUTE_UV_0) {
-            Some(VertexAttributeValues::Float32x2(v)) => b.uv.extend_from_slice(v),
+            Some(VertexAttributeValues::Float32x2(v)) => {
+                if uv_scale == Vec2::ONE {
+                    b.uv.extend_from_slice(v);
+                } else {
+                    b.uv.extend(v.iter().map(|u| [u[0] * uv_scale.x, u[1] * uv_scale.y]));
+                }
+            }
             _ => b.uv.extend(std::iter::repeat_n([0.0, 0.0], n)),
         }
         match mesh.indices() {
@@ -70,11 +86,16 @@ impl StaticBatch {
             if b.idx.is_empty() {
                 continue;
             }
-            let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            let indices = if b.pos.len() <= u16::MAX as usize {
+                Indices::U16(b.idx.into_iter().map(|i| i as u16).collect())
+            } else {
+                Indices::U32(b.idx)
+            };
+            let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.pos)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, b.nrm)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, b.uv)
-                .with_inserted_indices(Indices::U32(b.idx));
+                .with_inserted_indices(indices);
             commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(mat), Transform::IDENTITY));
         }
     }

@@ -257,6 +257,57 @@ impl WorldMap {
         self.blocked(x + r, z) || self.blocked(x - r, z) || self.blocked(x, z + r) || self.blocked(x, z - r)
     }
 
+    /// Проверяет, перекрыта ли линия видимости между (x0, z0) и (x1, z1) зданием (rect).
+    pub fn occluded(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        let dx = x1 - x0;
+        let dz = z1 - z0;
+        let dist = (dx * dx + dz * dz).sqrt();
+        if dist < 4.0 {
+            return false;
+        }
+        let step = 3.0;
+        let inv = 1.0 / dist;
+        let sx = dx * inv;
+        let sz = dz * inv;
+        let mut t = 2.0;
+        let end = dist - 1.5;
+        while t < end {
+            let x = x0 + sx * t;
+            let z = z0 + sz * t;
+            if x >= 0.0 && z >= 0.0 && x < WS && z < WS {
+                let ix = (x / CELL) as usize;
+                let iz = (z / CELL) as usize;
+                if !matches!(self.zones[ix][iz], b'.' | b's' | b'u') {
+                    let c = ix * N + iz;
+                    let s = self.rect_start[c] as usize;
+                    let e = self.rect_start[c + 1] as usize;
+                    if self.rects[s..e].iter().any(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3]) {
+                        return true;
+                    }
+                }
+            }
+            t += step;
+        }
+        false
+    }
+
+    /// Видимость объекта из камеры: дистанция, конус обзора и перекрытие домами.
+    pub fn is_visible_from_camera(&self, cam: &Transform, target: Vec3, max_dist_sq: f32) -> bool {
+        let dx = target.x - cam.translation.x;
+        let dz = target.z - cam.translation.z;
+        let d2 = dx * dx + dz * dz;
+        if d2 >= max_dist_sq {
+            return false;
+        }
+        if d2 > 25.0 {
+            let to = (target - cam.translation).normalize_or_zero();
+            if to.dot(cam.forward().as_vec3()) < 0.30 {
+                return false;
+            }
+        }
+        !self.occluded(cam.translation.x, cam.translation.z, target.x, target.z)
+    }
+
     pub fn lamp_blocks(&self, x: f32, z: f32, ox: f32, oz: f32) -> bool {
         let (cx, cz) = ((x / 8.0).floor() as i32, (z / 8.0).floor() as i32);
         for i in -1..=1 {

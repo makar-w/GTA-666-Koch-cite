@@ -314,6 +314,7 @@ pub fn animate_hero(
 pub const SK: [u32; 5] = [0xf1c9a5, 0xe0b080, 0xc68a5c, 0x8d5a3a, 0x5a3a26];
 
 /// Look options of mkHumanX(o) (human-detailed.js:306) used by NPC models.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HumanLook {
     pub shirt: u32,
     pub pants: u32,
@@ -322,6 +323,22 @@ pub struct HumanLook {
     pub hat: Option<u32>,
     pub shoes: u32,
     pub watch: bool,
+}
+
+const HQK_NPC: f32 = 1.0;
+
+struct HumanCache {
+    shapes: Shapes,
+    mat: Option<Handle<StandardMaterial>>,
+    meshes: std::collections::HashMap<HumanLook, Handle<Mesh>>,
+}
+
+thread_local! {
+    static HUMAN_CACHE: std::cell::RefCell<HumanCache> = std::cell::RefCell::new(HumanCache {
+        shapes: Shapes::new(HQK_NPC),
+        mat: None,
+        meshes: std::collections::HashMap::new(),
+    });
 }
 
 /// Simplified mkHumanX: one merged humanoid mesh with baked colours (torso, limbs,
@@ -334,37 +351,51 @@ pub fn spawn_human(
     root: Entity,
     look: &HumanLook,
 ) {
-    let mut g = Shapes::new(HQK_RIG);
-    let mat = human_material(materials);
-    let mut b = Bld::default();
-    // Legs and shoes (human-detailed.js legs section).
-    b.add(g.q(0.11, 0.3, 0.11, 10), look.pants, v(-0.085, 0.78, 0.0), Z, O);
-    b.add(g.q(0.11, 0.3, 0.11, 10), look.pants, v(0.085, 0.78, 0.0), Z, O);
-    b.add(g.q(0.13, 0.14, 0.13, 10), look.pants, v(-0.085, 0.5, 0.0), Z, O);
-    b.add(g.q(0.13, 0.14, 0.13, 10), look.pants, v(0.085, 0.5, 0.0), Z, O);
-    b.add(g.rb(0.11, 0.07, 0.19), look.shoes, v(-0.085, 0.045, 0.02), Z, O);
-    b.add(g.rb(0.11, 0.07, 0.19), look.shoes, v(0.085, 0.045, 0.02), Z, O);
-    // Torso.
-    b.add(g.tor(), look.shirt, v(0.0, 1.35, 0.0), Z, v(1.0, 1.0, 0.62));
-    // Arms: shirt sleeve plus a skin hand.
-    b.add(g.q(0.09, 0.34, 0.09, 8), look.shirt, v(-0.215, 1.15, 0.0), Z, O);
-    b.add(g.q(0.09, 0.34, 0.09, 8), look.shirt, v(0.215, 1.15, 0.0), Z, O);
-    b.add(g.q(0.075, 0.09, 0.075, 8), look.skin, v(-0.215, 0.93, 0.0), Z, O);
-    b.add(g.q(0.075, 0.09, 0.075, 8), look.skin, v(0.215, 0.93, 0.0), Z, O);
-    if look.watch {
-        b.add(g.t(0.05, 0.012, 6, 10), 0x111114, v(0.215, 0.97, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
-    }
-    // Neck, head and face.
-    b.add(g.q(0.075, 0.09, 0.15, 10), look.skin, v(0.0, 1.69, 0.0), Z, O);
-    b.add(g.q(0.16, 0.18, 0.16, 12), look.skin, v(0.0, 1.93, 0.0), Z, O);
-    b.add(g.rb(0.022, 0.03, 0.012), EYE, v(-0.035, 1.95, 0.078), Z, O);
-    b.add(g.rb(0.022, 0.03, 0.012), EYE, v(0.035, 1.95, 0.078), Z, O);
-    // Hair cap and an optional hat.
-    b.add(g.t(0.095, 0.02, 6, 14), look.hair, v(0.0, 2.0, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
-    if let Some(hat) = look.hat {
-        b.add(g.t(0.105, 0.02, 6, 14), hat, v(0.0, 2.02, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
-    }
-    attach(commands, meshes, &mat, root, b);
+    let (mesh, mat) = HUMAN_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        let mat = cache.mat.get_or_insert_with(|| human_material(materials)).clone();
+        if let Some(m) = cache.meshes.get(look) {
+            return (m.clone(), mat);
+        }
+        let g = &mut cache.shapes;
+        let mut b = Bld::default();
+        // Legs and shoes (human-detailed.js legs section).
+        b.add(g.q(0.11, 0.3, 0.11, 10), look.pants, v(-0.085, 0.78, 0.0), Z, O);
+        b.add(g.q(0.11, 0.3, 0.11, 10), look.pants, v(0.085, 0.78, 0.0), Z, O);
+        b.add(g.q(0.13, 0.14, 0.13, 10), look.pants, v(-0.085, 0.5, 0.0), Z, O);
+        b.add(g.q(0.13, 0.14, 0.13, 10), look.pants, v(0.085, 0.5, 0.0), Z, O);
+        b.add(g.rb(0.11, 0.07, 0.19), look.shoes, v(-0.085, 0.045, 0.02), Z, O);
+        b.add(g.rb(0.11, 0.07, 0.19), look.shoes, v(0.085, 0.045, 0.02), Z, O);
+        // Torso.
+        b.add(g.tor(), look.shirt, v(0.0, 1.35, 0.0), Z, v(1.0, 1.0, 0.62));
+        // Arms: shirt sleeve plus a skin hand.
+        b.add(g.q(0.09, 0.34, 0.09, 8), look.shirt, v(-0.215, 1.15, 0.0), Z, O);
+        b.add(g.q(0.09, 0.34, 0.09, 8), look.shirt, v(0.215, 1.15, 0.0), Z, O);
+        b.add(g.q(0.075, 0.09, 0.075, 8), look.skin, v(-0.215, 0.93, 0.0), Z, O);
+        b.add(g.q(0.075, 0.09, 0.075, 8), look.skin, v(0.215, 0.93, 0.0), Z, O);
+        if look.watch {
+            b.add(g.t(0.05, 0.012, 6, 10), 0x111114, v(0.215, 0.97, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
+        }
+        // Neck, head and face.
+        b.add(g.q(0.075, 0.09, 0.15, 10), look.skin, v(0.0, 1.69, 0.0), Z, O);
+        b.add(g.q(0.16, 0.18, 0.16, 12), look.skin, v(0.0, 1.93, 0.0), Z, O);
+        b.add(g.rb(0.022, 0.03, 0.012), EYE, v(-0.035, 1.95, 0.078), Z, O);
+        b.add(g.rb(0.022, 0.03, 0.012), EYE, v(0.035, 1.95, 0.078), Z, O);
+        // Hair cap and an optional hat.
+        b.add(g.t(0.095, 0.02, 6, 14), look.hair, v(0.0, 2.0, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
+        if let Some(hat) = look.hat {
+            b.add(g.t(0.105, 0.02, 6, 14), hat, v(0.0, 2.02, 0.0), v(std::f32::consts::FRAC_PI_2, 0.0, 0.0), O);
+        }
+        let handle = meshes.add(b.into_mesh(true));
+        cache.meshes.insert(*look, handle.clone());
+        (handle, mat)
+    });
+    commands.spawn((
+        Mesh3d(mesh),
+        MeshMaterial3d(mat),
+        Transform::default(),
+        ChildOf(root),
+    ));
 }
 
 /// Deterministic skin pick from SK by position hash (JS: (Math.random()*5)|0).
