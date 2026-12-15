@@ -1,0 +1,14 @@
+[package]
+name = "intro"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+# Отдельный лёгкий wasm: заставка GTA 666 KOCH и главное меню.
+# Только UI и звук, без 3D, чтобы грузиться быстро, пока качается полный game wasm.
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["ui", "audio", "bevy_ui_widgets"] }
+roxmltree = { version = "0.21.2", default-features = false, features = ["std"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3.107", features = ["Window", "Document", "Element", "Node", "HtmlElement", "HtmlMediaElement", "HtmlVideoElement", "HtmlSourceElement", "Storage", "Location"] }

@@ -1,0 +1,5 @@
+# Полная игра собирается в подпапку dist заставки: intro/dist/game, адрес /game/.
+# Порядок сборки: сначала trunk build в intro/, затем в game/ (trunk очищает свой dist).
+[build]
+dist = "../intro/dist/game"
+public_url = "/game/"
